@@ -91,6 +91,8 @@ alpaca-code-rs ~/some/project   # boot straight into a project
 | Ctrl+S | Save active tab |
 | Ctrl+Shift+S | Save workbench |
 | Ctrl+Shift+F | Focus the panel search |
+| Ctrl+Shift+C | Copy selection from the focused VTE pane |
+| Ctrl+Shift+V | Paste into the focused VTE pane |
 | Ctrl+Q | Quit (tabs persist) |
 
 ## State

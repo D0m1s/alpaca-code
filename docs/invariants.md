@@ -93,6 +93,7 @@ Every claim below is a measured ruling on this box (GTK 4.22.x / relm4 0.11 / KD
 - Run state machine (`panes.rs`): a starting window covers the async gap before the pid lands; `has_running_run()` is true through it; Stop in that window sets `stop_pending` and the landed pid gets killed. Child-exit handling ignores our own cleanup exits so status stays truthful.
 - gitview apply() skips the store rebuild when the porcelain is identical and Filter() when the needle is unchanged — without them the 2s live probe rebuilds a big repo's store every tick (~2.3s UI-thread each at 31k rows) and saturates the mainloop.
 - Probe-only chains live in app.rs (fns + step tables) gated by `ALPACA_PROBE_*` env vars — never run with env unset; see [probes.md](probes.md).
+- VTE panes bind Ctrl+Shift+C/V with a capture-phase `EventControllerKey` on the terminal itself (VTE's own key controller is Bubble), returning `Stop` so the chord never reaches the PTY as a control byte. The closure holds a weak terminal ref; copy with no selection is swallowed; plain Ctrl+C is untouched.
 
 ## Deliberate ceilings (marked `ponytail:` in code history, kept here so nobody "fixes" them blind)
 

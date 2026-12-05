@@ -160,6 +160,53 @@ pub const ANSI: [&str; 16] = [
     "#5a6375", "#f16a6a", "#4ee08a", "#f6d97e", "#6db5ff", "#cf97f4", "#aee0ff", "#f7f9fc",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipAction {
+    Copy,
+    Paste,
+}
+
+pub fn clip_action(key: gdk::Key, state: gdk::ModifierType) -> Option<ClipAction> {
+    let chord = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK;
+    let blocked = gdk::ModifierType::ALT_MASK
+        | gdk::ModifierType::SUPER_MASK
+        | gdk::ModifierType::META_MASK
+        | gdk::ModifierType::HYPER_MASK;
+    if !state.contains(chord) || state.intersects(blocked) {
+        return None;
+    }
+    if key == gdk::Key::C || key == gdk::Key::c {
+        return Some(ClipAction::Copy);
+    }
+    if key == gdk::Key::V || key == gdk::Key::v {
+        return Some(ClipAction::Paste);
+    }
+    None
+}
+
+fn attach_clipboard_keys(t: &vte4::Terminal) {
+    let ctrl = gtk::EventControllerKey::new();
+    ctrl.set_name(Some("alpaca-clipboard"));
+    ctrl.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let term = t.downgrade();
+    ctrl.connect_key_pressed(move |_, key, _keycode, state| {
+        let Some(action) = clip_action(key, state) else {
+            return glib::Propagation::Proceed;
+        };
+        if let Some(term) = term.upgrade() {
+            match action {
+                ClipAction::Copy if term.has_selection() => {
+                    term.copy_clipboard_format(vte4::Format::Text);
+                }
+                ClipAction::Copy => {}
+                ClipAction::Paste => term.paste_clipboard(),
+            }
+        }
+        glib::Propagation::Stop
+    });
+    t.add_controller(ctrl);
+}
+
 fn make_term() -> vte4::Terminal {
     let t = vte4::Terminal::new();
     t.set_scrollback_lines(10_000);
@@ -175,6 +222,7 @@ fn make_term() -> vte4::Terminal {
         .collect();
     let pal: Vec<&gdk::RGBA> = pal.iter().collect();
     t.set_colors(Some(&fg), Some(&bg), &pal);
+    attach_clipboard_keys(&t);
     t
 }
 
@@ -611,6 +659,41 @@ mod tests {
         assert_eq!(
             respawn_decision(false, true, true, 3_600.0, 3),
             Decision::RespawnRearm
+        );
+    }
+
+    #[test]
+    fn clipboard_chords() {
+        let cs = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK;
+        assert_eq!(clip_action(gdk::Key::C, cs), Some(ClipAction::Copy));
+        assert_eq!(clip_action(gdk::Key::c, cs), Some(ClipAction::Copy));
+        assert_eq!(clip_action(gdk::Key::V, cs), Some(ClipAction::Paste));
+        assert_eq!(clip_action(gdk::Key::v, cs), Some(ClipAction::Paste));
+        assert_eq!(
+            clip_action(gdk::Key::C, gdk::ModifierType::CONTROL_MASK),
+            None
+        );
+        assert_eq!(
+            clip_action(gdk::Key::C, gdk::ModifierType::SHIFT_MASK),
+            None
+        );
+        assert_eq!(clip_action(gdk::Key::C, gdk::ModifierType::empty()), None);
+        assert_eq!(clip_action(gdk::Key::X, cs), None);
+        assert_eq!(
+            clip_action(gdk::Key::C, cs | gdk::ModifierType::ALT_MASK),
+            None
+        );
+        assert_eq!(
+            clip_action(gdk::Key::V, cs | gdk::ModifierType::SUPER_MASK),
+            None
+        );
+        assert_eq!(
+            clip_action(gdk::Key::V, cs | gdk::ModifierType::META_MASK),
+            None
+        );
+        assert_eq!(
+            clip_action(gdk::Key::c, cs | gdk::ModifierType::LOCK_MASK),
+            Some(ClipAction::Copy)
         );
     }
 
